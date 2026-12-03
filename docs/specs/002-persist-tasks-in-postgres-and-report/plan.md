@@ -10,6 +10,7 @@ tasks:
     covers: []
     parallel_safe: true
     depends_on: []
+    done: true
   - id: t1
     title: Persist tasks in Postgres behind the existing TaskStore interface
     files: [src/taskboard34_api/db.py, src/taskboard34_api/tasks.py, docs/env-vars.md]
