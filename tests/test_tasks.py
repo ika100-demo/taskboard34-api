@@ -98,6 +98,22 @@ def test_title_of_200_chars_is_accepted(client: TestClient, store: Any) -> None:
     assert response.json()["title"] == "x" * 200
 
 
+def test_title_limit_applies_after_trimming(client: TestClient, store: Any) -> None:  # AC-001.5
+    response = client.post("/tasks", json={"title": " " + "x" * 200 + " "})
+    assert response.status_code == 201
+    assert response.json()["title"] == "x" * 200
+    assert [t["title"] for t in _list(client)] == ["x" * 200]
+
+
+def test_title_of_201_chars_after_trimming_is_rejected(
+    client: TestClient, store: Any
+) -> None:  # AC-001.5
+    response = client.post("/tasks", json={"title": " " + "x" * 201 + " "})
+    assert response.status_code == 422
+    assert "title" in _locs(response)
+    assert _list(client) == []
+
+
 @pytest.mark.parametrize(
     "due_date",
     ["15.01.2027", "2027-02-30", 42, "", "2027-1-5", "2027-01-15T10:00:00", True],

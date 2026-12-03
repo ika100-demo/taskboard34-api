@@ -25,9 +25,10 @@ class TaskCreate(BaseModel):
     @field_validator("title")
     @classmethod
     def _check_title(cls, v: str) -> str:
-        if len(v.strip()) == 0 or len(v) > MAX_TITLE_LENGTH:
+        trimmed = v.strip()
+        if len(trimmed) == 0 or len(trimmed) > MAX_TITLE_LENGTH:
             raise ValueError(f"title must be 1 to {MAX_TITLE_LENGTH} non-blank characters")
-        return v
+        return trimmed
 
     @field_validator("due_date")
     @classmethod
