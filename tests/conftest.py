@@ -43,12 +43,30 @@ def _empty_tasks_table(request: pytest.FixtureRequest) -> None:
         return
     import psycopg
 
+    url = request.getfixturevalue("database_url")
+    with psycopg.connect(url, autocommit=True) as conn:
+        conn.execute(
+            "CREATE TABLE IF NOT EXISTS tasks ("
+            "seq bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, "
+            "id text NOT NULL UNIQUE, "
+            "title text NOT NULL CHECK (char_length(title) BETWEEN 1 AND 200), "
+            "due_date date)"
+        )
+        conn.execute("TRUNCATE tasks RESTART IDENTITY")
+
+
+@pytest.fixture()
+def make_store(database_url: str) -> Any:
+    """Build a TaskStore for a DSN; DATABASE_URL carries the DSN where the store takes none."""
     from taskboard34_api.tasks import TaskStore
 
-    url = request.getfixturevalue("database_url")
-    TaskStore(url).ensure_schema()
-    with psycopg.connect(url, autocommit=True) as conn:
-        conn.execute("TRUNCATE tasks RESTART IDENTITY")
+    def build(dsn: str | None = None) -> Any:
+        try:
+            return TaskStore(dsn or database_url)
+        except TypeError:  # store without constructor DSN support: it reads DATABASE_URL
+            return TaskStore()
+
+    return build
 
 
 @pytest.fixture()

@@ -12,11 +12,11 @@ from taskboard34_api.main import app
 
 
 @pytest.fixture()
-def store(database_url: str) -> Iterator[Any]:
+def store(make_store: Any) -> Iterator[Any]:
     """A TaskStore on the (emptied) test database wired in through the dependency override."""
-    from taskboard34_api.tasks import TaskStore, get_task_store
+    from taskboard34_api.tasks import get_task_store
 
-    fresh = TaskStore(database_url)
+    fresh = make_store()
     app.dependency_overrides[get_task_store] = lambda: fresh
     try:
         yield fresh

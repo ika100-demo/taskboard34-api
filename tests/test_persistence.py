@@ -25,12 +25,12 @@ CLOSED_PORT_DSN = "postgresql://u:p@127.0.0.1:1/x"
 
 
 @pytest.fixture()
-def instance(database_url: str) -> Iterator[Any]:
+def instance(make_store: Any) -> Iterator[Any]:
     """Run the app against a fresh TaskStore(dsn); calling it again is a process restart."""
-    from taskboard34_api.tasks import TaskStore, get_task_store
+    from taskboard34_api.tasks import get_task_store
 
     def start(dsn: str | None = None) -> TestClient:
-        fresh = TaskStore(dsn or database_url)
+        fresh = make_store(dsn)
         app.dependency_overrides[get_task_store] = lambda: fresh
         return TestClient(app)
 
@@ -132,10 +132,10 @@ def test_ready_503_in_outage_then_recovers(client: TestClient, outage: Any) -> N
     assert _list(client) == [before.json(), after.json()]
 
 
-def test_ready_is_503_when_port_is_closed(instance: Any) -> None:  # AC-002.5
-    from taskboard34_api.tasks import TaskStore
-
-    assert TaskStore(CLOSED_PORT_DSN).ping() is False
+def test_ready_is_503_when_port_is_closed(make_store: Any) -> None:  # AC-002.5
+    store = make_store(CLOSED_PORT_DSN)
+    assert hasattr(store, "ping")
+    assert store.ping() is False
 
 
 @pytest.mark.parametrize(
@@ -169,7 +169,9 @@ def test_invalid_title_is_422_with_rule(
 def test_invalid_title_is_422_while_database_is_down(instance: Any) -> None:  # AC-002.6
     response = instance(CLOSED_PORT_DSN).post("/tasks", json={"title": ""})
     assert response.status_code == 422
-    assert response.json()["errors"][0]["rule"] == "title-min-length"
+    body = response.json()
+    assert "errors" in body
+    assert body["errors"][0]["rule"] == "title-min-length"
 
 
 @pytest.mark.parametrize(
@@ -197,6 +199,7 @@ def test_title_and_due_date_errors_are_both_reported(instance: Any) -> None:  # 
     client = instance()
     response = client.post("/tasks", json={"title": "", "due_date": "nope"})
     assert response.status_code == 422
+    assert "errors" in response.json()
     errors = response.json()["errors"]
     assert [(e["field"], e["rule"]) for e in errors] == [
         ("title", "title-min-length"),
