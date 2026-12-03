@@ -65,16 +65,29 @@ def test_tasks_survive_restart_in_order(instance: Any) -> None:  # AC-002.1
     assert _list(restarted) == created
 
 
-def test_empty_database_lists_empty_array(instance: Any) -> None:  # AC-002.2
+def _tasks_table_exists(database_url: str) -> bool:
+    import psycopg
+
+    with psycopg.connect(database_url, autocommit=True) as conn:
+        row = conn.execute("SELECT to_regclass('public.tasks') IS NOT NULL").fetchone()
+    return bool(row and row[0])
+
+
+def test_empty_database_lists_empty_array(instance: Any, database_url: str) -> None:  # AC-002.2
     client = instance()
     response = client.get("/tasks")
     assert response.status_code == 200
     assert response.json() == []
+    assert _tasks_table_exists(database_url)
 
 
-def test_empty_database_lists_empty_array_after_restart(instance: Any) -> None:  # AC-002.2
+def test_empty_database_lists_empty_array_after_restart(  # AC-002.2
+    instance: Any, database_url: str
+) -> None:
     assert _list(instance()) == []
+    assert _tasks_table_exists(database_url)
     assert _list(instance()) == []
+    assert _tasks_table_exists(database_url)
 
 
 def test_second_instance_sees_task_of_first(instance: Any) -> None:  # AC-002.3
