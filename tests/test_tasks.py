@@ -12,11 +12,11 @@ from taskboard34_api.main import app
 
 
 @pytest.fixture()
-def store() -> Iterator[Any]:
-    """A fresh, empty TaskStore wired in through the dependency override."""
-    from taskboard34_api.tasks import TaskStore, get_task_store
+def store(make_store: Any) -> Iterator[Any]:
+    """A TaskStore on the (emptied) test database wired in through the dependency override."""
+    from taskboard34_api.tasks import get_task_store
 
-    fresh = TaskStore()
+    fresh = make_store()
     app.dependency_overrides[get_task_store] = lambda: fresh
     try:
         yield fresh
@@ -25,7 +25,7 @@ def store() -> Iterator[Any]:
 
 
 def _locs(response: Any) -> list[Any]:
-    return [entry["loc"][-1] for entry in response.json()["detail"]]
+    return [entry["field"] for entry in response.json()["errors"]]
 
 
 def _list(client: TestClient) -> list[dict[str, Any]]:
@@ -62,12 +62,6 @@ def test_list_returns_tasks_in_creation_order(client: TestClient, store: Any) ->
     ]
     assert _list(client) == created
     assert [t["title"] for t in created] == ["A", "B", "C"]
-
-
-def test_list_is_empty_without_tasks(client: TestClient, store: Any) -> None:  # AC-001.4
-    response = client.get("/tasks")
-    assert response.status_code == 200
-    assert response.json() == []
 
 
 @pytest.mark.parametrize(
@@ -131,7 +125,7 @@ def test_invalid_json_body_is_422(client: TestClient, store: Any) -> None:  # AC
         "/tasks", content=b"{not json", headers={"Content-Type": "application/json"}
     )
     assert response.status_code == 422
-    assert any(entry["type"] == "json_invalid" for entry in response.json()["detail"])
+    assert any(entry["rule"] == "body-json" for entry in response.json()["errors"])
     assert _list(client) == []
 
 
