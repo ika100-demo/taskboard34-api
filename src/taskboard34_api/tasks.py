@@ -5,8 +5,9 @@ from __future__ import annotations
 import re
 import threading
 import uuid
+from collections.abc import Callable
 from datetime import date
-from typing import Annotated, Any
+from typing import Annotated, Any, TypeVar
 
 import psycopg
 import structlog
@@ -16,6 +17,7 @@ from pydantic import BaseModel, StrictStr, field_validator
 from taskboard34_api import db
 
 logger = structlog.get_logger()
+T = TypeVar("T")
 
 MAX_TITLE_LENGTH = 200
 _DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
@@ -72,26 +74,42 @@ class TaskStore:
     def ping(self) -> bool:
         return db.ping(self.dsn)
 
+    def _retry_if_table_missing(self, action: Callable[[], T]) -> T:
+        """Run `action`; if the table vanished, forget the schema flag and retry once."""
+        try:
+            return action()
+        except psycopg.errors.UndefinedTable:
+            with self._lock:
+                self._schema_ready = False
+            return action()
+
     def add(self, data: TaskCreate) -> Task:
         task = Task(id=uuid.uuid4().hex, title=data.title, due_date=data.due_date)
         due = date.fromisoformat(data.due_date) if data.due_date else None
-        try:
+
+        def insert() -> None:
             with db.connect(self.dsn) as conn:
                 self._ensure_schema(conn)
                 conn.execute(
                     "INSERT INTO tasks (id, title, due_date) VALUES (%s, %s, %s)",
                     (task.id, task.title, due),
                 )
+
+        try:
+            self._retry_if_table_missing(insert)
         except (psycopg.OperationalError, psycopg.InterfaceError) as exc:
             logger.warning("database_unavailable", error=type(exc).__name__)
             raise db.DatabaseUnavailableError from exc
         return task
 
     def list(self) -> list[Task]:
-        try:
+        def select() -> list[tuple[Any, ...]]:
             with db.connect(self.dsn) as conn:
                 self._ensure_schema(conn)
-                rows = conn.execute("SELECT id, title, due_date FROM tasks ORDER BY seq").fetchall()
+                return conn.execute("SELECT id, title, due_date FROM tasks ORDER BY seq").fetchall()
+
+        try:
+            rows = self._retry_if_table_missing(select)
         except (psycopg.OperationalError, psycopg.InterfaceError) as exc:
             logger.warning("database_unavailable", error=type(exc).__name__)
             raise db.DatabaseUnavailableError from exc

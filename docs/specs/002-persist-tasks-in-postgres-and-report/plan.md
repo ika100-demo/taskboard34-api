@@ -24,6 +24,7 @@ tasks:
     covers: [AC-002.4, AC-002.5, AC-002.6, AC-002.7]
     parallel_safe: true
     depends_on: [t1]
+    done: true
 ---
 
 # Plan — 002 Persist tasks in Postgres and report database outages

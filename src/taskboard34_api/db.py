@@ -10,7 +10,9 @@ import structlog
 
 logger = structlog.get_logger()
 
-CONNECT_TIMEOUT_S = 3
+# libpq applies connect_timeout to each resolved address (localhost = ::1 and 127.0.0.1),
+# so 2 s keeps a dual-stack connect attempt under 6 s (worst case 4 s).
+CONNECT_TIMEOUT_S = 2
 STATEMENT_TIMEOUT_MS = 3000
 READY_TIMEOUT_S = 2
 READY_STATEMENT_TIMEOUT_MS = 2000
