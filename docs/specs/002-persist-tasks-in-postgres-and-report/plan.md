@@ -4,12 +4,18 @@ shape: service-python
 spec_hash: 5eb389229e10
 summary: Tasks persisted in Postgres via psycopg, contract error bodies (422/503) and a database-aware readiness probe
 tasks:
-  - id: t1
-    title: Persist tasks in Postgres behind the existing TaskStore interface
-    files: [pyproject.toml, uv.lock, src/taskboard34_api/db.py, src/taskboard34_api/tasks.py, docs/env-vars.md]
-    covers: [AC-002.1, AC-002.2, AC-002.3, AC-002.4]
+  - id: t0
+    title: Add the psycopg and testcontainers dependencies
+    files: [pyproject.toml, uv.lock]
+    covers: []
     parallel_safe: true
     depends_on: []
+  - id: t1
+    title: Persist tasks in Postgres behind the existing TaskStore interface
+    files: [src/taskboard34_api/db.py, src/taskboard34_api/tasks.py, docs/env-vars.md]
+    covers: [AC-002.1, AC-002.2, AC-002.3, AC-002.4]
+    parallel_safe: true
+    depends_on: [t0]
   - id: t2
     title: Contract error bodies (422, 503), startup schema and database-aware /ready
     files: [src/taskboard34_api/errors.py, src/taskboard34_api/main.py]
@@ -22,14 +28,21 @@ tasks:
 
 Contract, data model and test setup: [design.md](design.md). Two serial tasks: t2 imports `DatabaseUnavailableError` and `TaskStore.ping`/`ensure_schema` from t1, and the test suite's Postgres fixture needs the `testcontainers` dev dependency t1 adds, so t2 cannot pass its checks without t1.
 
+## t0 — Add the psycopg and testcontainers dependencies
+
+**Files:** pyproject.toml, uv.lock
+**Covers:** none
+**Goal:** Add `psycopg[binary]>=3.2` to `dependencies` and `testcontainers[postgres]>=4.8` to the `dev` extra, and refresh `uv.lock` through `devbox run` (its init hook runs `uv sync`), so the acceptance tests import and fail on missing behaviour (the system ship's answer to the red-tests escalation).
+**Done when:** `uv.lock` lists both packages and the tests import without `ModuleNotFoundError`.
+
 ## t1 — Persist tasks in Postgres behind the existing TaskStore interface
 
-**Files:** pyproject.toml, uv.lock, src/taskboard34_api/db.py, src/taskboard34_api/tasks.py, docs/env-vars.md
+**Files:** src/taskboard34_api/db.py, src/taskboard34_api/tasks.py, docs/env-vars.md
 **Covers:** AC-002.1, AC-002.2, AC-002.3, AC-002.4
 **Goal:** Replace the in-memory list with the `tasks` table so tasks survive restarts and are shared by instances, keeping `TaskStore`'s public interface (`add`, `list`) and `get_task_store` so `main.py` and the router stay untouched. Every database failure surfaces as `DatabaseUnavailableError` with bounded timeouts (the `503` mapping is t2).
 
 **Implementation notes:**
-- `pyproject.toml`: add `psycopg[binary]>=3.2` to `dependencies` and `testcontainers[postgres]>=4.8` to the `dev` extra; refresh `uv.lock` through `devbox shell` / `devbox run` (its init hook runs `uv sync`), never `uv add` or `pip`.
+- Dependencies (`psycopg[binary]`, `testcontainers[postgres]`) and `uv.lock` come from t0.
 - `db.py` per design.md: `connect()` with `connect_timeout=3`, `options="-c statement_timeout=3000"`, `application_name="taskboard34-api"`; DSN `None` reads `os.environ.get("DATABASE_URL", "")` at call time (empty lets libpq use `PG*`).
 - Translate `psycopg.OperationalError` and `psycopg.InterfaceError` raised while connecting or executing into `DatabaseUnavailableError` (chain with `from exc`); log `database_unavailable` with the exception class only, never the DSN.
 - `ensure_schema(conn)`: one transaction, `SELECT pg_advisory_xact_lock(340002)`, then the `CREATE TABLE IF NOT EXISTS tasks` from design.md.
