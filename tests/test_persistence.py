@@ -132,10 +132,10 @@ def test_ready_503_in_outage_then_recovers(client: TestClient, outage: Any) -> N
     assert _list(client) == [before.json(), after.json()]
 
 
-def test_ready_is_503_when_port_is_closed(make_store: Any) -> None:  # AC-002.5
-    store = make_store(CLOSED_PORT_DSN)
-    assert hasattr(store, "ping")
-    assert store.ping() is False
+def test_ready_is_503_when_port_is_closed(instance: Any) -> None:  # AC-002.5
+    response = instance(CLOSED_PORT_DSN).get("/ready")
+    assert response.status_code == 503
+    assert response.json() == UNAVAILABLE
 
 
 @pytest.mark.parametrize(
