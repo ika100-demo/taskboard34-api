@@ -1,7 +1,7 @@
 ---
 spec_id: 002-persist-tasks-in-postgres-and-report
 title: Persist tasks in Postgres and report database outages
-status: approved
+status: building
 priority: P1
 shape: service-python
 parent: ika100-demo/taskboard34-gitops:001-persistent-tasks-with-web-task-board
@@ -183,3 +183,4 @@ two-instance criteria. The 422 body moves from FastAPI's default `detail` list t
 
 - 2026-12-03 created from the system plan, with its criteria (spec 147)
 - 2026-12-03 approved
+- 2026-12-03 building
