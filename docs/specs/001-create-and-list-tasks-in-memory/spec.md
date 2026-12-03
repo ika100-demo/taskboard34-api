@@ -1,7 +1,7 @@
 ---
 spec_id: 001-create-and-list-tasks-in-memory
 title: Create and list tasks in memory
-status: building
+status: done
 priority: P1
 shape: service-python
 ---
@@ -61,3 +61,4 @@ As an API client, I want to list all tasks, so that I can see what has been reco
 - 2026-12-03 amended: open question on authentication answered (no authentication, open in every deployed environment), folded into Non-goals
 - 2026-12-03 approved
 - 2026-12-03 building
+- 2026-12-03 done
