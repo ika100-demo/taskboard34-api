@@ -1,4 +1,4 @@
-"""In-memory tasks: models, store and the /tasks router."""
+"""Tasks: models, Postgres-backed store and the /tasks router."""
 
 from __future__ import annotations
 
@@ -6,11 +6,14 @@ import re
 import threading
 import uuid
 from datetime import date
-from typing import Annotated
+from typing import Annotated, Any
 
+import psycopg
 import structlog
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, StrictStr, field_validator
+
+from taskboard34_api import db
 
 logger = structlog.get_logger()
 
@@ -48,19 +51,53 @@ class Task(BaseModel):
 
 
 class TaskStore:
-    def __init__(self) -> None:
-        self._tasks: list[Task] = []
+    """Tasks in the Postgres `tasks` table; holds the DSN only, one connection per call."""
+
+    def __init__(self, dsn: str | None = None) -> None:
+        self.dsn = dsn
+        self._schema_ready = False
         self._lock = threading.Lock()
+
+    def ensure_schema(self) -> None:
+        with db.connect(self.dsn) as conn:
+            self._ensure_schema(conn)
+
+    def _ensure_schema(self, conn: psycopg.Connection[Any]) -> None:
+        with self._lock:
+            if self._schema_ready:
+                return
+            db.ensure_schema(conn)
+            self._schema_ready = True
+
+    def ping(self) -> bool:
+        return db.ping(self.dsn)
 
     def add(self, data: TaskCreate) -> Task:
         task = Task(id=uuid.uuid4().hex, title=data.title, due_date=data.due_date)
-        with self._lock:
-            self._tasks.append(task)
+        due = date.fromisoformat(data.due_date) if data.due_date else None
+        try:
+            with db.connect(self.dsn) as conn:
+                self._ensure_schema(conn)
+                conn.execute(
+                    "INSERT INTO tasks (id, title, due_date) VALUES (%s, %s, %s)",
+                    (task.id, task.title, due),
+                )
+        except (psycopg.OperationalError, psycopg.InterfaceError) as exc:
+            logger.warning("database_unavailable", error=type(exc).__name__)
+            raise db.DatabaseUnavailableError from exc
         return task
 
     def list(self) -> list[Task]:
-        with self._lock:
-            return self._tasks.copy()
+        try:
+            with db.connect(self.dsn) as conn:
+                self._ensure_schema(conn)
+                rows = conn.execute("SELECT id, title, due_date FROM tasks ORDER BY seq").fetchall()
+        except (psycopg.OperationalError, psycopg.InterfaceError) as exc:
+            logger.warning("database_unavailable", error=type(exc).__name__)
+            raise db.DatabaseUnavailableError from exc
+        return [
+            Task(id=r[0], title=r[1], due_date=r[2].isoformat() if r[2] else None) for r in rows
+        ]
 
 
 def get_task_store(request: Request) -> TaskStore:

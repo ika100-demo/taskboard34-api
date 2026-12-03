@@ -17,6 +17,7 @@ tasks:
     covers: [AC-002.1, AC-002.2, AC-002.3, AC-002.4]
     parallel_safe: true
     depends_on: [t0]
+    done: true
   - id: t2
     title: Contract error bodies (422, 503), startup schema and database-aware /ready
     files: [src/taskboard34_api/errors.py, src/taskboard34_api/main.py]
