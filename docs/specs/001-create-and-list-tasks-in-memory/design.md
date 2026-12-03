@@ -7,7 +7,7 @@
 - Ids are `uuid.uuid4().hex` strings (A2): opaque, non-empty, unique per instance without a counter.
 - Validation errors use FastAPI's default `422` body (A5) rather than a custom error format: no new exception handlers, and the body already names the field in `loc`.
 - `due_date` is validated as a strict string (regex `^\d{4}-\d{2}-\d{2}$`, then `datetime.date.fromisoformat`) and not as a Pydantic `date`: Pydantic's lax `date` accepts integers (Unix timestamps, so `42` would pass) and datetime strings, which AC-001.6 rejects. The stored and returned value is the string as sent, which is already canonical.
-- `title` is a `StrictStr` (no coercion of numbers, AC-001.5) checked with a validator: `1 <= len(title.strip()) <= 200`; the original, untrimmed string is stored and returned (A4).
+- `title` is a `StrictStr` (no coercion of numbers, AC-001.5) checked with a validator: `1 <= len(title.strip()) <= 200`; the trimmed string is stored and returned (A4).
 - Unknown fields are ignored (A7): the model keeps Pydantic's default `extra="ignore"`.
 - No ADR: every choice here is local to this feature and is expected to change with the persistence spec.
 
@@ -53,7 +53,7 @@ Request body (a JSON object; unknown fields ignored):
 
 | Field | Type | Required | Rule |
 |---|---|---|---|
-| `title` | string | yes | after trimming surrounding whitespace, 1 to 200 characters; stored and returned exactly as sent |
+| `title` | string | yes | after trimming surrounding whitespace, 1 to 200 characters; stored and returned trimmed |
 | `due_date` | string or `null` | no | calendar date `YYYY-MM-DD` that exists (past dates accepted); absent or `null` means no due date |
 
 Responses:

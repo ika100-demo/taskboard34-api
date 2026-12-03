@@ -23,7 +23,7 @@ tasks:
 
 **Implementation notes:**
 - `TaskCreate`: `title: StrictStr`, `due_date: StrictStr | None = None`; default `extra="ignore"` (A7).
-- `title` validator: reject when `len(title.strip())` is 0 or over 200; return the original string unchanged (A4).
+- `title` validator: reject when `len(title.strip())` is 0 or over 200; return the trimmed string (A4).
 - `due_date` validator: when not `None`, require `re.fullmatch(r"\d{4}-\d{2}-\d{2}", v)` and `date.fromisoformat(v)` to succeed; raise `ValueError` otherwise so the 422 entry's `loc` is `["body", "due_date"]`. Do not use Pydantic `date` (it accepts integers).
 - `Task`: `id: str`, `title: str`, `due_date: str | None`.
 - `TaskStore`: list plus `threading.Lock`; `add()` assigns `uuid.uuid4().hex`, appends and returns the `Task`; `list()` returns a copy in insertion order.
